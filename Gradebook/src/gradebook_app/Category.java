@@ -1,30 +1,41 @@
+package gradebook_app;
+
 import java.util.Objects;
 
 /**
  * Date: December 26, 2026
- * Author: Stanley Weng
+ * 
  * Description: Represents a grading category in the classroom gradebook with a
  * percentage weight allocation used to evaluate student achievement.
+ * 
+ * @author Stanley Weng
  */
 public class Category {
 
+    /**
+     * Trimmed display name of the grading category (required, non-blank, compared case-insensitively).
+     */
     private String name;
+
+    /**
+     * Percentage weight allocated to this category in the course; must be finite and non-negative.
+     */
     private double weightPercentage;
 
     /**
-     * Constructs a new grading category with a validated name and percentage weight.
+     * Creates a grading category with a trimmed name and validated percentage weight.
      *
-     * @param name             the display name of the category.
-     * @param weightPercentage the category weight as a percentage (for example, 25.0 for 25%).
+     * @param name             the display name of the category (cannot be blank).
+     * @param weightPercentage the category weight as a percentage, such as 25.0 for 25%.
      */
     public Category(String name, double weightPercentage) {
-        // Route through setters so validation runs on every newly constructed Category.
+        // Use the setters so validation runs right when the category is created.
         setName(name);
         setWeightPercentage(weightPercentage);
     }
 
     /**
-     * Returns the name of this grading category.
+     * Returns the category's trimmed name.
      *
      * @return the category name.
      */
@@ -33,9 +44,10 @@ public class Category {
     }
 
     /**
-     * Updates the name of this grading category after validating non-blank input.
+     * Updates the category's name after trimming whitespace.
      *
      * @param name the new category name.
+     * @throws IllegalArgumentException if name is null or blank.
      */
     public void setName(String name) {
         if (name == null || name.trim().isEmpty()) {
@@ -45,21 +57,22 @@ public class Category {
     }
 
     /**
-     * Returns the percentage weight assigned to this category.
+     * Returns the category's percentage weight in the gradebook.
      *
-     * @return the category weight percentage.
+     * @return the weight percentage.
      */
     public double getWeightPercentage() {
         return weightPercentage;
     }
 
     /**
-     * Updates the percentage weight of this category after verifying it is finite and non-negative.
+     * Updates the category's percentage weight after checking that it is finite and non-negative.
      *
-     * @param weightPercentage the non-negative percentage weight to store.
+     * @param weightPercentage the new weight percentage (must be 0 or greater).
+     * @throws IllegalArgumentException if weightPercentage is NaN, infinite, or negative.
      */
     public void setWeightPercentage(double weightPercentage) {
-        // Guard against NaN/Infinity/negative weights so category weighting math stays predictable.
+        // Reject NaN, Infinity, or negative numbers so category weighting math stays predictable.
         if (Double.isNaN(weightPercentage) || Double.isInfinite(weightPercentage) || weightPercentage < 0.0) {
             throw new IllegalArgumentException("Category weight must be a non-negative number.");
         }
@@ -67,9 +80,9 @@ public class Category {
     }
 
     /**
-     * Formats the category as a readable label showing its name and percentage weight.
+     * Formats the category name and percentage weight for display.
      *
-     * @return a formatted string representation of the category.
+     * @return a readable summary string for this category.
      */
     @Override
     public String toString() {
@@ -77,11 +90,10 @@ public class Category {
     }
 
     /**
-     * Compares two categories by name in a case-insensitive manner so names differing
-     * only in capitalization match.
+     * Treats two categories as equal if their names match ignoring case.
      *
-     * @param o the reference object with which to compare.
-     * @return true if the other object is a Category with the same case-insensitive name.
+     * @param o the object to compare against.
+     * @return true if o is a Category with the same name case-insensitively.
      */
     @Override
     public boolean equals(Object o) {
@@ -92,18 +104,17 @@ public class Category {
             return false;
         }
         Category category = (Category) o;
-        // Treating "Application" and "application" as equal prevents accidental duplicate categories.
+        // Compare lowercase names so "Application" and "application" aren't treated as separate categories.
         return Objects.equals(name.toLowerCase(), category.name.toLowerCase());
     }
 
     /**
-     * Computes a hash code from the lower-case category name so it stays consistent with uppercase and lowercase.
+     * Generates a hash code from the lowercase category name to match equals.
      *
-     * @return the hash code for this category.
+     * @return the hash code.
      */
     @Override
     public int hashCode() {
-        // Java requires equal objects (under equals) to return the exact same hashCode.
         return Objects.hash(name.toLowerCase());
     }
 }
