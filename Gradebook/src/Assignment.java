@@ -1,14 +1,15 @@
 import java.util.Objects;
+import java.util.UUID;
 
 /**
- * Represents an evaluated assignment inside a grading category, including its
- * raw total marks and weight multiplier.
- *
- * @author ICS4U Gradebook System
- * @version 1.0
+ * Date: December 26, 2026
+ * Author: Stanley Weng
+ * Description: Represents an individual assignment within a grading category,
+ * storing its raw point total and weight multiplier for weighted grade calculations.
  */
 public class Assignment {
 
+    // "final" means the ID cannot be reassigned after construction, keeping score links reliable.
     private final String id;
     private String title;
     private String categoryName;
@@ -16,42 +17,40 @@ public class Assignment {
     private double weightMultiplier;
 
     /**
-     * Creates a new assignment definition.
+     * Constructs an assignment with a generated unique identifier.
      *
-     * @param id               unique identifier for the assignment
-     * @param title            assignment title
-     * @param categoryName     parent category name
-     * @param rawTotal         maximum raw marks possible (must be positive)
-     * @param weightMultiplier multiplier applied to raw marks (must be positive)
-     * @throws IllegalArgumentException if arguments are invalid
+     * @param title            the assignment title.
+     * @param categoryName     the parent category name.
+     * @param rawTotal         the maximum raw points available (must be greater than 0).
+     * @param weightMultiplier the weight multiplier applied to the assignment ratio.
      */
-    public Assignment(String id, String title, String categoryName, double rawTotal, double weightMultiplier) {
-        if (id == null || id.isBlank()) {
-            throw new IllegalArgumentException("Assignment ID cannot be blank.");
-        }
-        if (title == null || title.isBlank()) {
-            throw new IllegalArgumentException("Assignment title cannot be blank.");
-        }
-        if (categoryName == null || categoryName.isBlank()) {
-            throw new IllegalArgumentException("Category name cannot be blank.");
-        }
-        if (rawTotal <= 0) {
-            throw new IllegalArgumentException("Raw total marks must be greater than zero.");
-        }
-        if (weightMultiplier <= 0) {
-            throw new IllegalArgumentException("Weight multiplier must be greater than zero.");
-        }
-        this.id = id.trim();
-        this.title = title.trim();
-        this.categoryName = categoryName.trim();
-        this.rawTotal = rawTotal;
-        this.weightMultiplier = weightMultiplier;
+    public Assignment(String title, String categoryName, double rawTotal, double weightMultiplier) {
+        // UUID creates a unique string ID automatically so two assignments with the same title never collide.
+        this(UUID.randomUUID().toString(), title, categoryName, rawTotal, weightMultiplier);
     }
 
     /**
-     * Returns the unique assignment identifier.
+     * Constructs an assignment with a specific identifier and validates all fields.
      *
-     * @return the assignment ID
+     * @param id               the unique assignment identifier.
+     * @param title            the assignment title.
+     * @param categoryName     the parent category name.
+     * @param rawTotal         the maximum raw points available (must be greater than 0).
+     * @param weightMultiplier the weight multiplier applied to the assignment ratio.
+     */
+    public Assignment(String id, String title, String categoryName, double rawTotal, double weightMultiplier) {
+        // Calling setters inside the constructor ensures invalid data is rejected immediately on creation.
+        this.id = Objects.requireNonNull(id, "Assignment ID cannot be null.");
+        setTitle(title);
+        setCategoryName(categoryName);
+        setRawTotal(rawTotal);
+        setWeightMultiplier(weightMultiplier);
+    }
+
+    /**
+     * Returns the unique identifier for this assignment.
+     *
+     * @return the assignment ID.
      */
     public String getId() {
         return id;
@@ -60,106 +59,97 @@ public class Assignment {
     /**
      * Returns the assignment title.
      *
-     * @return the title
+     * @return the assignment title.
      */
     public String getTitle() {
         return title;
     }
 
     /**
-     * Updates the assignment title.
+     * Sets the assignment title after validating that it is not blank.
      *
-     * @param title the new title
+     * @param title the new assignment title.
      */
     public void setTitle(String title) {
-        if (title != null && !title.isBlank()) {
-            this.title = title.trim();
+        if (title == null || title.trim().isEmpty()) {
+            throw new IllegalArgumentException("Assignment title cannot be empty.");
         }
+        this.title = title.trim();
     }
 
     /**
      * Returns the category name this assignment belongs to.
      *
-     * @return the category name
+     * @return the category name.
      */
     public String getCategoryName() {
         return categoryName;
     }
 
     /**
-     * Updates the category name for this assignment.
+     * Sets the category name for this assignment after validating that it is not blank.
      *
-     * @param categoryName the new category name
+     * @param categoryName the new category name.
      */
     public void setCategoryName(String categoryName) {
-        if (categoryName != null && !categoryName.isBlank()) {
-            this.categoryName = categoryName.trim();
+        if (categoryName == null || categoryName.trim().isEmpty()) {
+            throw new IllegalArgumentException("Assignment category cannot be empty.");
         }
+        this.categoryName = categoryName.trim();
     }
 
     /**
-     * Returns the raw total marks possible.
+     * Returns the raw point total for the assignment.
      *
-     * @return the raw total marks
+     * @return the raw total points.
      */
     public double getRawTotal() {
         return rawTotal;
     }
 
     /**
-     * Updates the raw total marks possible.
+     * Sets the raw point total for the assignment after confirming it is positive and finite.
      *
-     * @param rawTotal new raw total (must be greater than zero)
-     * @throws IllegalArgumentException if rawTotal is not positive
+     * @param rawTotal the positive maximum raw points available.
      */
     public void setRawTotal(double rawTotal) {
-        if (rawTotal <= 0) {
-            throw new IllegalArgumentException("Raw total marks must be greater than zero.");
+        // Reject NaN, Infinity, or <= 0 so percentage calculations never divide by zero or produce invalid numbers.
+        if (Double.isNaN(rawTotal) || Double.isInfinite(rawTotal) || rawTotal <= 0.0) {
+            throw new IllegalArgumentException("Raw total must be greater than zero.");
         }
         this.rawTotal = rawTotal;
     }
 
     /**
-     * Returns the weight multiplier applied to marks.
+     * Returns the weight multiplier for this assignment.
      *
-     * @return the weight multiplier
+     * @return the weight multiplier.
      */
     public double getWeightMultiplier() {
         return weightMultiplier;
     }
 
     /**
-     * Updates the weight multiplier applied to marks.
+     * Sets the weight multiplier for this assignment after confirming it is non-negative and finite.
      *
-     * @param weightMultiplier new weight multiplier (must be greater than zero)
-     * @throws IllegalArgumentException if weightMultiplier is not positive
+     * @param weightMultiplier the non-negative weight multiplier to apply.
      */
     public void setWeightMultiplier(double weightMultiplier) {
-        if (weightMultiplier <= 0) {
-            throw new IllegalArgumentException("Weight multiplier must be greater than zero.");
+        // A multiplier of 0.0 is allowed (for example, an uncounted diagnostic), but negative numbers are invalid.
+        if (Double.isNaN(weightMultiplier) || Double.isInfinite(weightMultiplier) || weightMultiplier < 0.0) {
+            throw new IllegalArgumentException("Weight multiplier must be non-negative.");
         }
         this.weightMultiplier = weightMultiplier;
     }
 
     /**
-     * Computes the total possible weighted points for this assignment
-     * ({@code rawTotal * weightMultiplier}).
+     * Returns a formatted summary containing the assignment title, category name, and weight multiplier.
      *
-     * @return total weighted points possible
+     * @return a readable string representation of the assignment.
      */
-    public double getTotalWeightedPoints() {
-        return rawTotal * weightMultiplier;
-    }
-
     @Override
-    public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof Assignment that)) return false;
-        return id.equals(that.id);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(id);
+    public String toString() {
+        return title + " [" + categoryName + "] (w=" + weightMultiplier + ")";
     }
 }
+
