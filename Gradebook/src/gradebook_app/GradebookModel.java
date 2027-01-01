@@ -925,6 +925,166 @@ public class GradebookModel {
 	}
 
 	/**
+	 * Imports a single student's profile, contacts, and assignment scores from a CSV file
+	 * (supporting PowerSchool, Brightspace, and Google Classroom formats).
+	 * Merges into the existing student record if matched by ID or email; otherwise adds a new student.
+	 *
+	 * @param file CSV file containing one student's row.
+	 * @return summary message describing the imported/merged student and any notices.
+	 * @throws IOException if the file cannot be read or is empty.
+	 */
+	public String importSingleStudentCsv(File file) throws IOException {
+		// Delegate to importCsv with overrideExisting=false so all platform headers,
+		// contact merging, and score parsing rules stay consistent.
+		String summary = importCsv(file, false);
+		return "Single student import complete. " + summary;
+	}
+
+	/**
+	 * Formats a student's overall mark into a filename-safe string (for example "89.50"
+	 * or "N_A" when no graded marks exist yet).
+	 *
+	 * @param student student whose overall percentage is formatted.
+	 * @return filename-safe mark string.
+	 */
+	public String formatMarkForFilename(Student student) {
+		if (student == null) {
+			return "N_A";
+		}
+		Double overall = student.getOverallPercentage(categories, assignments);
+		if (overall == null) {
+			return "N_A";
+		}
+		return String.format(Locale.ROOT, "%.2f", overall);
+	}
+
+	/**
+	 * Exports a single student's profile, contacts, all assignment marks, and overall
+	 * percentage to a CSV file in the specified platform format.
+	 *
+	 * @param file    destination CSV file.
+	 * @param format  target platform format (PowerSchool, Brightspace, or Google Classroom).
+	 * @param student student to export.
+	 * @throws IOException if writing to the file fails.
+	 */
+	public void exportSingleStudentCsv(File file, String format, Student student) throws IOException {
+		clearWarnings();
+		if (student == null) {
+			addWarning("No student selected for single-student export; nothing was written.");
+			return;
+		}
+		String activeFormat = normalizeExportFormat(format);
+
+		try (BufferedWriter writer = new BufferedWriter(new FileWriter(file))) {
+			List<String> header = new ArrayList<>();
+			// Build the header row to match the chosen platform's expected column layout.
+			if (FORMAT_BRIGHTSPACE.equals(activeFormat)) {
+				header.addAll(Arrays.asList("OrgDefinedID", "Username", "Last Name", "First Name", "Date of Birth",
+						"Student Email", "Student Phone", "Contacts"));
+				for (Assignment a : assignments) {
+					header.add(a.getTitle() + " Points Grade");
+				}
+				header.add("Weighted Grade");
+				header.add("End-of-Line Indicator");
+			} else if (FORMAT_GOOGLE_CLASSROOM.equals(activeFormat)) {
+				header.addAll(Arrays.asList("Last Name", "First Name", "Email Address", "Date of Birth",
+						"Student Phone", "Contacts"));
+				for (Assignment a : assignments) {
+					header.add(a.getTitle());
+				}
+				header.add("Overall Grade (%)");
+			} else {
+				header.addAll(Arrays.asList("Student ID", "Last Name", "First Name", "Middle Name", "Date of Birth",
+						"Student Email", "Student Phone", "Contacts"));
+				for (Assignment a : assignments) {
+					header.add(a.getTitle() + " (" + formatNum(a.getRawTotal()) + " pts, w="
+							+ formatNum(a.getWeightMultiplier()) + ")");
+				}
+				header.add("Final Grade (%)");
+			}
+			writer.write(joinCsvLine(header));
+			writer.newLine();
+
+			List<String> row = new ArrayList<>();
+			Double overall = student.getOverallPercentage(categories, assignments);
+			String overallStr = overall == null ? "" : String.format("%.2f", overall);
+			String dobStr = student.getDateOfBirth() == null ? LocalDate.now().toString()
+					: student.getDateOfBirth().toString();
+			String contactsStr = formatContactsForCsv(student.getContacts());
+
+			if (FORMAT_BRIGHTSPACE.equals(activeFormat)) {
+				// Brightspace expects blank for ungraded/excluded scores and "#" at the end of each row.
+				row.addAll(Arrays.asList(student.getStudentId(), buildUsername(student), student.getLastName(),
+						student.getFirstName(), dobStr, student.getStudentEmail(), student.getStudentPhone(),
+						contactsStr));
+				for (Assignment a : assignments) {
+					ScoreEntry se = student.getScore(a.getId());
+					row.add((se == null || se.isExcluded()) ? "" : formatNum(se.getRawEarned()));
+				}
+				row.add(overallStr);
+				row.add("#");
+			} else if (FORMAT_GOOGLE_CLASSROOM.equals(activeFormat)) {
+				row.addAll(Arrays.asList(student.getLastName(), student.getFirstName(), resolveStudentEmail(student),
+						dobStr, student.getStudentPhone(), contactsStr));
+				for (Assignment a : assignments) {
+					ScoreEntry se = student.getScore(a.getId());
+					row.add((se == null || se.isExcluded()) ? "" : formatNum(se.getRawEarned()));
+				}
+				row.add(overallStr);
+			} else {
+				// PowerSchool uses "EX" to represent an excused/excluded mark.
+				row.addAll(Arrays.asList(student.getStudentId(), student.getLastName(), student.getFirstName(),
+						student.getMiddleName(), dobStr, student.getStudentEmail(), student.getStudentPhone(),
+						contactsStr));
+				for (Assignment a : assignments) {
+					ScoreEntry se = student.getScore(a.getId());
+					row.add((se == null || se.isExcluded()) ? "EX" : formatNum(se.getRawEarned()));
+				}
+				row.add(overallStr);
+			}
+			writer.write(joinCsvLine(row));
+			writer.newLine();
+		}
+	}
+
+	/**
+	 * Exports every student in the gradebook to their own individual CSV file inside
+	 * the chosen directory, using the single selected platform format and naming
+	 * each file {@code <studentId>.csv}.
+	 *
+	 * @param directory target folder where each student's CSV file will be saved.
+	 * @param format    target platform format (PowerSchool, Brightspace, or Google Classroom).
+	 * @return list of all generated CSV File objects.
+	 * @throws IOException if the directory is invalid or writing any file fails.
+	 */
+	public List<File> exportAllStudentsIndividuallyById(File directory, String format) throws IOException {
+		clearWarnings();
+		if (directory == null || !directory.isDirectory()) {
+			throw new IOException("Target directory is invalid or does not exist.");
+		}
+
+		String activeFormat = normalizeExportFormat(format);
+		List<File> exportedFiles = new ArrayList<>();
+
+		for (Student student : students) {
+			if (student == null) {
+				continue;
+			}
+			// Strip characters that are unsafe in filenames while preserving the student ID.
+			String safeId = student.getStudentId() == null ? "student"
+					: student.getStudentId().trim().replaceAll("[^a-zA-Z0-9._-]+", "_");
+			if (safeId.isEmpty()) {
+				safeId = "student";
+			}
+
+			File outFile = new File(directory, safeId + ".csv");
+			exportSingleStudentCsv(outFile, activeFormat, student);
+			exportedFiles.add(outFile);
+		}
+		return exportedFiles;
+	}
+
+	/**
 	 * Exports a single assignment's scores and student info to a CSV file in the
 	 * requested format (PowerSchool, Brightspace, or Google Classroom).
 	 *

@@ -20,6 +20,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
@@ -125,6 +126,17 @@ public class GradebookApp extends Application {
         Button importSingleBtn = new Button("Import 1 Assignment");
         importSingleBtn.setOnAction(e -> handleSingleAssignmentImport());
 
+        // Export 1 student using the currently selected student row and chosen format.
+        Button exportSingleStudentBtn = new Button("Export 1 Student");
+        exportSingleStudentBtn.setOnAction(e -> handleSingleStudentExport(exportFormatBox.getValue()));
+
+        // Export every student to its own <studentId>.csv file inside a chosen folder.
+        Button exportAllByIdBtn = new Button("Export All by ID");
+        exportAllByIdBtn.setOnAction(e -> handleExportAllStudentsById(exportFormatBox.getValue()));
+
+        Button importSingleStudentBtn = new Button("Import 1 Student");
+        importSingleStudentBtn.setOnAction(e -> handleSingleStudentImport());
+
         Button sampleBtn = new Button("Load Sample");
         sampleBtn.setOnAction(e -> {
             model.loadSampleData();
@@ -147,6 +159,7 @@ public class GradebookApp extends Application {
         fileBar.getChildren().addAll(
                 uploadOverrideBtn, uploadAddOnBtn, new Separator(),
                 new Label("Format:"), exportFormatBox, exportCsvBtn, exportSingleBtn, importSingleBtn,
+                new Separator(), exportSingleStudentBtn, exportAllByIdBtn, importSingleStudentBtn,
                 new Separator(), sampleBtn, clearAllBtn, spacer, fullTabButton
         );
 
@@ -326,6 +339,97 @@ public class GradebookApp extends Application {
             setStatus("Exported " + activeFormat + " CSV to " + file.getName() + ".");
         } catch (IOException ex) {
             showError("CSV Export Error", "Could not export CSV file: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Exports the currently selected student's marks as a single CSV file in the
+     * format currently selected in the format dropdown.
+     *
+     * @param format selected export format name.
+     */
+    private void handleSingleStudentExport(String format) {
+        if (model.getStudents().isEmpty()) {
+            showError("No Students", "There are no students available to export.");
+            return;
+        }
+
+        // Only export when the user has explicitly selected a student row in the table.
+        Student target = gradeTable.getSelectionModel().getSelectedItem();
+        if (target == null) {
+            showError("No Student Selected", "Select a student row in the table first to export 1 student.");
+            return;
+        }
+
+        String activeFormat = GradebookModel.normalizeExportFormat(format);
+        String fileSlug = activeFormat.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_");
+        String safeId = target.getStudentId().replaceAll("[^a-zA-Z0-9._-]+", "_");
+
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export 1 Student (" + activeFormat + ")");
+        chooser.setInitialFileName(safeId + "_" + fileSlug + ".csv");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files (*.csv)", "*.csv"));
+        File file = chooser.showSaveDialog(primaryStage);
+        if (file == null) {
+            return;
+        }
+
+        try {
+            model.exportSingleStudentCsv(file, activeFormat, target);
+            setStatus("Exported " + target.getFullName() + " (" + activeFormat + ") to " + file.getName() + ".");
+        } catch (IOException ex) {
+            showError("Single Student Export Error", "Could not export student CSV: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Prompts the user to select a folder and exports every student to an individual
+     * CSV file named {@code <studentId>.csv} using the currently selected format.
+     *
+     * @param format selected export format name.
+     */
+    private void handleExportAllStudentsById(String format) {
+        if (model.getStudents().isEmpty()) {
+            showError("No Students", "There are no students available to export.");
+            return;
+        }
+
+        String activeFormat = GradebookModel.normalizeExportFormat(format);
+
+        DirectoryChooser dirChooser = new DirectoryChooser();
+        dirChooser.setTitle("Choose Folder to Export Every Student by ID (" + activeFormat + ")");
+        File dir = dirChooser.showDialog(primaryStage);
+        if (dir == null) {
+            return;
+        }
+
+        try {
+            List<File> exported = model.exportAllStudentsIndividuallyById(dir, activeFormat);
+            setStatus("Exported " + exported.size() + " student CSV file(s) (" + activeFormat + ") to " + dir.getName() + ".");
+        } catch (IOException ex) {
+            showError("Export All by ID Error", "Could not export student CSV files: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Opens a file chooser and imports a single student's profile and marks from a CSV file.
+     */
+    private void handleSingleStudentImport() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Import 1 Student CSV");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files (*.csv)", "*.csv"));
+        File file = chooser.showOpenDialog(primaryStage);
+        if (file == null) {
+            return;
+        }
+
+        try {
+            String summary = model.importSingleStudentCsv(file);
+            rebuildTableColumnsAndData();
+            refreshSummaryStats();
+            setStatus(summary);
+        } catch (IOException ex) {
+            showError("Single Student Import Error", "Could not import student CSV: " + ex.getMessage());
         }
     }
 
@@ -821,14 +925,15 @@ public class GradebookApp extends Application {
         return new DateInputResult(today,
                 "Birthday is mandatory and was blank; set to today (" + today + ").");
     }
+
     /**
      * Small helper container pairing a parsed birth date with any adjustment warning.
      * Kept private so date-parsing helpers can return both values together without needing a custom public class.
      */
     private static final class DateInputResult {
-        /** The resolved birth date (or a fallback date if the raw input couldn't be used as-is).*/
+        /** The resolved birth date (or a fallback date if the raw input couldn't be used as-is). */
         final LocalDate date;
-        /** Message explaining what was adjusted or defaulted, or empty when valid.*/
+        /** Message explaining what was adjusted or defaulted, or empty when valid. */
         final String warning;
 
         /**
@@ -1378,4 +1483,3 @@ public class GradebookApp extends Application {
         }
     }
 }
-
