@@ -30,7 +30,7 @@ import javafx.stage.Stage;
  * Description: JavaFX user interface for the ICS4U classroom gradebook.
  * Provides buttons and dialogs for managing students, contacts, assignments,
  * scores, and grading categories, importing/exporting CSV files, and viewing
- * the live gradebook table and class statistics.
+ * the live gradebook table and class statistics for classroom assignment analysis.
  *
  * @author Stanley Weng
  */
